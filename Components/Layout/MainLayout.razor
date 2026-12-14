@@ -1,0 +1,148 @@
+﻿@inherits LayoutComponentBase
+@implements IDisposable
+@inject ICurrentUser User
+@inject NavigationManager Nav
+@using Microsoft.AspNetCore.WebUtilities
+
+<header class="site-header">
+    <div class="site-header__inner">
+        <a class="brand" href="/">
+            <span class="brand__logo" aria-hidden="true">PB</span>
+            <span class="brand__text">
+                <span class="brand__name">PB Cares</span>
+                <span class="brand__caption">COMMUNITY RELATIONS ESG</span>
+            </span>
+        </a>
+        <button type="button" class="menu-toggle" aria-controls="site-menu" aria-expanded="@_menuOpen" aria-label="@(_menuOpen ? "Close menu" : "Open menu")" @onclick="ToggleMenu">
+            <span class="menu-toggle__bar"></span>
+            <span class="menu-toggle__bar"></span>
+            <span class="menu-toggle__bar"></span>
+        </button>
+        <div id="site-menu" class="site-menu @(_menuOpen ? "site-menu--open" : "")">
+            <nav class="site-nav" aria-label="Main">
+                <NavLink href="/" Match="NavLinkMatch.All" class="site-nav__link">Volunteer Programmes</NavLink>
+                @if (User.IsAuthenticated)
+                {
+                    <NavLink href="/my-registrations" class="site-nav__link">My registrations</NavLink>
+                }
+            </nav>
+            <div class="site-header__user">
+                @if (User.IsAuthenticated)
+                {
+                    <span class="site-header__name">@User.Profile?.Name</span>
+                    <span aria-hidden="true">·</span>
+                    <a href="/auth/logout" class="site-header__signout">Sign out</a>
+                }
+                else
+                {
+                    <button type="button" class="btn btn--ghost" @onclick="OpenSignIn">Sign in</button>
+                }
+            </div>
+        </div>
+    </div>
+</header>
+
+<main class="content">
+    @if (_ready)
+    {
+        @Body
+    }
+</main>
+
+@if (_showSignIn)
+{
+    <div class="modal-backdrop" @onclick="CloseSignIn">
+        <section class="login-card" role="dialog" aria-modal="true" aria-labelledby="signin-title" @onclick:stopPropagation="true">
+            <button type="button" class="modal__close" aria-label="Close" @onclick="CloseSignIn">×</button>
+            <div class="brand brand--stacked">
+                <span class="brand__logo" aria-hidden="true">PB</span>
+                <span class="brand__name">PB Cares</span>
+                <span class="brand__caption">COMMUNITY RELATIONS ESG</span>
+            </div>
+            <h2 id="signin-title">Staff sign in</h2>
+            <p class="muted">Development sign-in. Production uses the bank single sign-on.</p>
+
+            @if (_signInError)
+            {
+                <p class="field-error" role="alert">Incorrect username or password.</p>
+            }
+
+            <form method="post" action="/auth/login" data-enhance-nav="false" class="stack">
+                <input type="hidden" name="returnUrl" value="@_returnUrl" />
+                <label class="field">
+                    <span class="field__label">Username</span>
+                    <input class="input" name="username" value="@_username" autocomplete="username" placeholder="Staff ID, e.g. abc12345" required />
+                </label>
+                <label class="field">
+                    <span class="field__label">Password</span>
+                    <input class="input" type="password" name="password" autocomplete="current-password" required />
+                </label>
+                <button type="submit" class="btn btn--primary">Sign in</button>
+            </form>
+        </section>
+    </div>
+}
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
+
+@code {
+    private bool _ready;
+    private bool _menuOpen;
+    private bool _showSignIn;
+    private bool _signInError;
+    private string _returnUrl = "/";
+    private string _username = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await User.InitialiseAsync();
+        Nav.LocationChanged += OnLocationChanged;
+        ReadSignInQuery();
+        _ready = true;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        _menuOpen = false;
+        ReadSignInQuery();
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void ToggleMenu() => _menuOpen = !_menuOpen;
+
+    // Protected pages and the server login endpoints redirect to /?signin=1 so the dialog opens on the list page.
+    private void ReadSignInQuery()
+    {
+        var query = QueryHelpers.ParseQuery(new Uri(Nav.Uri).Query);
+        if (!query.ContainsKey("signin"))
+            return;
+
+        _showSignIn = true;
+        _signInError = query.ContainsKey("error");
+        _username = query.TryGetValue("username", out var username) ? username.ToString() : "";
+        var returnUrl = query.FirstOrDefault(kv => string.Equals(kv.Key, "returnUrl", StringComparison.OrdinalIgnoreCase)).Value;
+        _returnUrl = !string.IsNullOrEmpty(returnUrl) ? returnUrl.ToString() : "/";
+    }
+
+    private void OpenSignIn()
+    {
+        _returnUrl = new Uri(Nav.Uri).PathAndQuery;
+        _signInError = false;
+        _username = "";
+        _showSignIn = true;
+    }
+
+    private void CloseSignIn()
+    {
+        _showSignIn = false;
+        var uri = new Uri(Nav.Uri);
+        if (uri.Query.Contains("signin"))
+            Nav.NavigateTo(uri.GetLeftPart(UriPartial.Path), replace: true);
+    }
+
+    public void Dispose() => Nav.LocationChanged -= OnLocationChanged;
+}

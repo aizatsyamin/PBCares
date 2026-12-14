@@ -1,0 +1,244 @@
+@page "/events/{EventId:long}/register"
+@attribute [Authorize]
+@inject IEventService Events
+@inject IRegistrationService Registrations
+@inject IClock Clock
+@inject ICurrentUser User
+
+<PageTitle>Register · PB Cares</PageTitle>
+
+@if (loading)
+{
+    <p class="muted">Loading…</p>
+}
+else if (detail is null)
+{
+    <h1>Programme not found</h1>
+    <a class="btn btn--ghost" href="/events">Back to programmes</a>
+}
+else
+{
+    var card = detail.Card;
+    var action = CardActionRules.Describe(card, Clock.Now);
+
+    <div class="crumb"><a href="/events">PB Cares</a> / <a href="/events">Volunteer Programmes</a> / Register</div>
+    <h1>Register for Event</h1>
+    <p class="lead">Review the event details and confirm your staff information before submitting your registration.</p>
+
+    <div class="register-layout">
+        <div>
+            @if (action.State == ActionState.Confirmed || confirmed)
+            {
+                <div class="state-card" role="status">
+                    @if (canWithdraw)
+                    {
+                        <b>You're registered ✓</b>
+                        <span class="muted">Registered on @Fmt.Date(detail.RegisteredAt ?? Clock.Now)</span>
+                        <span>Withdraw by @Fmt.DateTime(detail.WithdrawByAt).</span>
+                        <button class="btn btn--danger btn--sm" @onclick="Withdraw">Withdraw</button>
+                    }
+                    else
+                    {
+                        <div class="note note--ok"><b>You're confirmed for @card.Title</b></div>
+                        <span class="muted">Show your QR code in the PB Experience App, or ask the organiser to check you in.</span>
+                        <a class="btn btn--ghost btn--sm" href="/my-registrations">Go to My registrations</a>
+                    }
+                    @if (withdrawError is not null)
+                    {
+                        <p class="field-error" role="alert">@withdrawError</p>
+                    }
+                </div>
+            }
+            else if (action.Blocks || action.State == ActionState.EligibilityUnknown)
+            {
+                <div class="state-card" role="status">
+                    <div class="note note--err">
+                        <b>@BlockedTitle(action)</b>
+                        <div>@(action.Message ?? "Registration is not available.")</div>
+                    </div>
+                    <button class="btn btn--disabled btn--sm" type="button" disabled>Submit Registration</button>
+                </div>
+            }
+            else
+            {
+                <form class="register-form" @onsubmit="Submit" @onsubmit:preventDefault>
+                    <div class="register-form__section">
+                        <b>Staff Information</b>
+                        <p>Your details come from HR records and can't be edited here.</p>
+                        <hr />
+                    </div>
+                    <div class="register-form__grid">
+                        <div><div class="register-form__label">Name</div><div class="ro-input">@User.Profile?.Name</div></div>
+                        <div><div class="register-form__label">Staff ID No.</div><div class="ro-input">@User.StaffId</div></div>
+                        <div><div class="register-form__label">Division</div><div class="ro-input">@User.Profile?.Division</div></div>
+                        <div><div class="register-form__label">Branch / RM Office</div><div class="ro-input">@User.Profile?.Branch</div></div>
+                        <div><div class="register-form__label">Region</div><div class="ro-input">@User.Profile?.Region</div></div>
+                        <div><div class="register-form__label">State</div><div class="ro-input">@User.Profile?.State</div></div>
+                        <div>
+                            <div class="register-form__label">Contact No. <span class="required">*</span></div>
+                            <div class="phone">
+                                <div class="phone__cc">🇲🇾 +60</div>
+                                <input class="input @(contactError is null ? "" : "input--error")" type="tel" inputmode="tel"
+                                       placeholder="12-345 6789" @bind="contactNo" @bind:after="ClearContactError" />
+                            </div>
+                            @if (contactError is not null)
+                            {
+                                <span class="field-error">@contactError</span>
+                            }
+                            else
+                            {
+                                <span class="register-form__help">Malaysian mobile number</span>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="register-form__section">
+                        <b>Registration Details</b>
+                        <p>Selected event information is populated automatically.</p>
+                        <hr />
+                    </div>
+                    <div class="register-form__grid">
+                        <div><div class="register-form__label">Event Selected</div><div class="ro-input">@card.Title</div></div>
+                        <div>
+                            <div class="register-form__label">Duration</div>
+                            <div class="ro-input">@DurationText(card)</div>
+                            <div class="register-form__help">Recognised hours are based on your check-in and check-out times.</div>
+                        </div>
+                    </div>
+
+                    @if (submitError is not null)
+                    {
+                        <p class="field-error" role="alert">@submitError</p>
+                    }
+
+                    <div class="register-form__actions">
+                        <button class="btn btn--primary" type="submit" disabled="@submitting">
+                            @(submitting ? "Registering…" : "Submit Registration")
+                        </button>
+                    </div>
+                </form>
+            }
+        </div>
+
+        <div>
+            <h2>Event Summary</h2>
+            <div class="summary-card">
+                <img class="summary-card__img" src="@CategoryImage" alt="" />
+                <div class="summary-card__body">
+                    <span class="chip chip--category">@card.Category</span>
+                    <b>@card.Title</b>
+                    <span class="muted">@card.State · @card.FrequencyLabel</span>
+                    <dl>
+                        <dt>When</dt><dd>@Fmt.Date(card.StartAt) · @Fmt.Time(card.StartAt) – @Fmt.Time(card.EndAt)</dd>
+                        <dt>Venue</dt><dd>@card.Venue</dd>
+                        <dt>Places</dt><dd>@PlacesText(card)</dd>
+                        <dt>Registration closes</dt><dd>@Fmt.DateTime(card.RegistrationCloseAt)</dd>
+                        <dt>Withdraw by</dt><dd>@Fmt.DateTime(detail.WithdrawByAt)</dd>
+                        <dt>Contact</dt><dd>@card.Contact</dd>
+                    </dl>
+                    <p class="muted">@detail.Description</p>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public long EventId { get; set; }
+
+    private EventDetail? detail;
+    private bool loading = true;
+    private bool confirmed;
+    private bool submitting;
+    private string contactNo = string.Empty;
+    private string? contactError;
+    private string? submitError;
+    private string? withdrawError;
+    private long? registrationId;
+
+    private bool canWithdraw =>
+        registrationId is not null && Clock.Now < detail!.WithdrawByAt;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        loading = true;
+        var res = await Events.GetForStaffAsync(EventId);
+        detail = res.Success ? res.Data : null;
+        registrationId = detail?.MyRegistrationId;
+        loading = false;
+    }
+
+    private string CategoryImage => $"/img/categories/{detail!.Card.Category.ToLowerInvariant()}.svg";
+
+    private static string DurationText(EventCard card) =>
+        $"{(card.EndAt - card.StartAt).TotalHours:0.#} hours";
+
+    private static string PlacesText(EventCard card)
+    {
+        var left = card.Capacity - card.ConfirmedCount;
+        return left > 0 ? $"{left} spots left" : "Full";
+    }
+
+    private void ClearContactError() => contactError = null;
+
+    private async Task Submit()
+    {
+        contactError = null;
+        submitError = null;
+        if (!MalaysianMobile.TryNormalise(contactNo, out _))
+        {
+            contactError = "Enter a valid Malaysian mobile number.";
+            return;
+        }
+
+        submitting = true;
+        var res = await Registrations.RegisterAsync(EventId, contactNo);
+        submitting = false;
+
+        if (res.Success)
+        {
+            confirmed = true;
+            registrationId = res.Data!.RegistrationId;
+            detail = (await Events.GetForStaffAsync(EventId)).Data ?? detail;
+            return;
+        }
+
+        if (res.Error!.Fields is { } fields && fields.TryGetValue("contactNo", out var fieldMsg))
+            contactError = fieldMsg;
+        else
+            submitError = ErrorText(res.Error);
+    }
+
+    private async Task Withdraw()
+    {
+        withdrawError = null;
+        if (registrationId is null) return;
+        var res = await Registrations.WithdrawAsync(registrationId.Value);
+        if (res.Success)
+        {
+            confirmed = false;
+            registrationId = null;
+            detail = (await Events.GetForStaffAsync(EventId)).Data ?? detail;
+            return;
+        }
+        withdrawError = ErrorText(res.Error!);
+    }
+
+    private static string ErrorText(PbCares.Core.Error error) => error.Code switch
+    {
+        "HCMS_UNAVAILABLE" => "We can't check your eligibility right now. Please try again later.",
+        _ => error.Message,
+    };
+
+    private static string BlockedTitle(CardAction action) => action.State switch
+    {
+        ActionState.NotEligible => "Not eligible",
+        ActionState.Removed => "Removed by organiser",
+        ActionState.Cancelled => "Event cancelled",
+        ActionState.Closed => "Registration closed",
+        ActionState.Full => "This event is full",
+        ActionState.Opens => "Registration not open yet",
+        ActionState.EligibilityUnknown => "Eligibility unavailable",
+        _ => "Registration unavailable",
+    };
+}
