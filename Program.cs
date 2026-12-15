@@ -25,15 +25,16 @@ builder.Services
 builder.Services.AddAuthorization();
 builder.Services.AddCascadingAuthenticationState();
 
-// Fakes until PbCares.Core exists. Swap these registrations for the real implementations.
+if (!builder.Environment.IsDevelopment())
+    throw new InvalidOperationException("The portal currently uses development-only staff authentication and cannot run outside Development.");
+
 FakeStore.HrCoreAvailable = builder.Configuration.GetValue("Fakes:HrCoreAvailable", true);
 builder.Services.AddSingleton<IClock, PbCares.Core.SystemClock>();
-builder.Services.AddSingleton<FakeStore>();
 builder.Services.AddSingleton<IHrCoreClient, FakeHrCoreClient>();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
-builder.Services.AddScoped<FakeEventService>();
-builder.Services.AddScoped<IEventService>(sp => sp.GetRequiredService<FakeEventService>());
-builder.Services.AddScoped<IRegistrationService, FakeRegistrationService>();
+builder.Services.AddScoped<SqlEventService>();
+builder.Services.AddScoped<IEventService>(sp => sp.GetRequiredService<SqlEventService>());
+builder.Services.AddScoped<IRegistrationService>(sp => sp.GetRequiredService<SqlEventService>());
 
 var app = builder.Build();
 

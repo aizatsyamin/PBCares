@@ -4,7 +4,7 @@ using PbCares.Portal.Presentation;
 namespace PbCares.Core;
 
 /// <summary>Action state for a card or register page (FSD 6.1.4). Evaluated in order; first match wins.</summary>
-public enum ActionState { Confirmed, Removed, Cancelled, NotEligible, EligibilityUnknown, Opens, Closed, Full, Open }
+public enum ActionState { Confirmed, Waitlisted, Removed, Cancelled, NotEligible, EligibilityUnknown, Opens, Closed, Full, Open }
 
 public sealed record CardAction(ActionState State, string? Label, bool Enabled, string? Message)
 {
@@ -18,6 +18,9 @@ public static class CardActionRules
     {
         if (card.MyStatus == RegistrationStatus.Confirmed)
             return new(ActionState.Confirmed, "Registered ✓", true, null);
+
+        if (card.MyStatus == RegistrationStatus.Waitlisted)
+            return new(ActionState.Waitlisted, "Waitlisted", false, "You are already on the waitlist.");
 
         if (card.MyStatus == RegistrationStatus.Removed)
             return new(ActionState.Removed, "Removed", false,
@@ -38,7 +41,7 @@ public static class CardActionRules
         if (now < card.RegistrationOpenAt)
             return new(ActionState.Opens, $"Opens {Fmt.Date(card.RegistrationOpenAt)}", false, null);
 
-        if (now > card.RegistrationCloseAt)
+        if (now > card.RegistrationCloseAt || now >= card.EndAt)
             return new(ActionState.Closed, "Registration closed", false, null);
 
         if (card.ConfirmedCount >= card.Capacity)

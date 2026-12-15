@@ -1,0 +1,16 @@
+wwwroot\app.css
+wwwroot\img\categories\community.svg
+wwwroot\img\categories\education.svg
+wwwroot\img\categories\environment.svg
+wwwroot\img\categories\health.svg
+Components\Layout\ReconnectModal.razor.js
+C:\Users\aizat\.nuget\packages\microsoft.aspnetcore.app.internal.assets\10.0.16\build\..\_framework\blazor.web.js
+C:\Users\aizat\.nuget\packages\microsoft.aspnetcore.app.internal.assets\10.0.16\build\..\_framework\blazor.server.js
+C:\Source\PB\PBCares\wwwroot\app.css
+C:\Source\PB\PBCares\wwwroot\img\categories\community.svg
+C:\Source\PB\PBCares\wwwroot\img\categories\education.svg
+C:\Source\PB\PBCares\wwwroot\img\categories\environment.svg
+C:\Source\PB\PBCares\wwwroot\img\categories\health.svg
+C:\Source\PB\PBCares\Components\Layout\ReconnectModal.razor.js
+C:\Users\aizat\.nuget\packages\microsoft.aspnetcore.app.internal.assets\10.0.16\_framework\blazor.web.js
+C:\Users\aizat\.nuget\packages\microsoft.aspnetcore.app.internal.assets\10.0.16\_framework\blazor.server.js

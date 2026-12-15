@@ -36,7 +36,7 @@
 @code {
     [Parameter, EditorRequired] public EventCard Card { get; set; } = default!;
 
-    private string CategoryImage => $"/img/categories/{Card.Category.ToLowerInvariant()}.svg";
+    private string CategoryImage => Fmt.CategoryImage(Card.Category);
 
     private string Hours => $"{(Card.EndAt - Card.StartAt).TotalHours:0.#} hrs";
 

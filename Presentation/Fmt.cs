@@ -10,4 +10,12 @@ public static class Fmt
     public static string Time(DateTimeOffset value) => value.ToOffset(Myt).ToString("h:mm tt");
 
     public static string DateTime(DateTimeOffset value) => $"{Date(value)}, {Time(value)}";
+
+    public static string CategoryImage(string category) => category.ToLowerInvariant() switch
+    {
+        "health" => "/img/categories/health.svg",
+        "education" => "/img/categories/education.svg",
+        "environment" => "/img/categories/environment.svg",
+        _ => "/img/categories/community.svg"
+    };
 }

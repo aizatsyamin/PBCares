@@ -128,7 +128,7 @@ public sealed record FakeRegistration(
 public sealed class FakeHrCoreClient : IHrCoreClient
 {
     public Task<StaffProfile?> GetProfileAsync(string staffId) =>
-        Task.FromResult(FakeStore.Staff.GetValueOrDefault(staffId));
+        Task.FromResult(FakeStore.HrCoreAvailable ? FakeStore.Staff.GetValueOrDefault(staffId) : null);
 }
 
 public sealed class FakeEventService(FakeStore store, ICurrentUser user, IClock clock) : IEventService

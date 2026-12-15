@@ -40,7 +40,7 @@ else
                     else
                     {
                         <div class="note note--ok"><b>You're confirmed for @card.Title</b></div>
-                        <span class="muted">Show your QR code in the PB Experience App, or ask the organiser to check you in.</span>
+                        <span class="muted">View your registration details under My registrations.</span>
                         <a class="btn btn--ghost btn--sm" href="/my-registrations">Go to My registrations</a>
                     }
                     @if (withdrawError is not null)
@@ -168,7 +168,7 @@ else
         loading = false;
     }
 
-    private string CategoryImage => $"/img/categories/{detail!.Card.Category.ToLowerInvariant()}.svg";
+    private string CategoryImage => Fmt.CategoryImage(detail!.Card.Category);
 
     private static string DurationText(EventCard card) =>
         $"{(card.EndAt - card.StartAt).TotalHours:0.#} hours";
