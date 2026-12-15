@@ -1,0 +1,33 @@
+# .NET build and test output
+[Bb]in/
+[Oo]bj/
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+coverage/
+publish/
+
+# Visual Studio and user-specific settings
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Local secrets, certificates, and databases
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+secrets.json
+*.pfx
+*.p12
+*.key
+*.bak
+*.mdf
+*.ldf
+
+# Operating system files
+Thumbs.db
+.DS_Store

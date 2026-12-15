@@ -1,0 +1,51 @@
+@inject IClock Clock
+
+@{
+    var action = CardActionRules.Describe(Card, Clock.Now);
+    var cardCss = action.State is ActionState.Cancelled or ActionState.Closed or ActionState.Full
+        || Card.DisplayState == "Completed"
+        ? "event-card event-card--muted" : "event-card";
+}
+
+<article class="@cardCss">
+    <img class="event-card__img" src="@CategoryImage" alt="" />
+    <div class="event-card__body">
+        <span class="chip chip--category">@Card.Category</span>
+        <h3 class="event-card__title">@Card.Title</h3>
+        <p class="event-card__meta">@Card.State · @Card.FrequencyLabel</p>
+        <p class="event-card__when">@Fmt.Date(Card.StartAt) · @Fmt.Time(Card.StartAt)–@Fmt.Time(Card.EndAt) · @Hours</p>
+        <p class="event-card__meta">@Spots</p>
+
+        <div class="event-card__footer">
+            @if (action.Label is null)
+            {
+                <span class="muted">@action.Message</span>
+            }
+            else if (action.Enabled)
+            {
+                <a class="btn btn--primary btn--sm" href="/events/@Card.EventId/register">@action.Label</a>
+            }
+            else
+            {
+                <span class="btn btn--disabled btn--sm" aria-disabled="true" title="@action.Message">@action.Label</span>
+            }
+        </div>
+    </div>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public EventCard Card { get; set; } = default!;
+
+    private string CategoryImage => Fmt.CategoryImage(Card.Category);
+
+    private string Hours => $"{(Card.EndAt - Card.StartAt).TotalHours:0.#} hrs";
+
+    private string Spots
+    {
+        get
+        {
+            var left = Card.Capacity - Card.ConfirmedCount;
+            return left > 0 ? $"{left} spots left" : "Full";
+        }
+    }
+}

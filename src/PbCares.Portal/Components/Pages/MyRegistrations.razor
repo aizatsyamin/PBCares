@@ -1,0 +1,109 @@
+@page "/my-registrations"
+@attribute [Authorize]
+@inject IRegistrationService Registrations
+@inject IClock Clock
+
+<PageTitle>My registrations · PB Cares</PageTitle>
+
+<h1>My registrations</h1>
+
+<div class="tabs" role="tablist">
+    <button role="tab" class="tab @(tab == Tab.Upcoming ? "tab--active" : "")"
+            aria-selected="@(tab == Tab.Upcoming)" @onclick="() => Select(Tab.Upcoming)">Upcoming</button>
+    <button role="tab" class="tab @(tab == Tab.Past ? "tab--active" : "")"
+            aria-selected="@(tab == Tab.Past)" @onclick="() => Select(Tab.Past)">Past</button>
+</div>
+
+@if (loading)
+{
+    <p class="muted">Loading…</p>
+}
+else if (error is not null)
+{
+    <p class="field-error" role="alert">@error</p>
+}
+else if (rows.Count == 0)
+{
+    <p class="muted">@(tab == Tab.Upcoming ? "You have no upcoming registrations." : "You have no past registrations.")</p>
+}
+else
+{
+    <ul class="reg-list">
+        @foreach (var r in rows)
+        {
+            <li class="reg-row">
+                <div class="reg-row__main">
+                    <a class="reg-row__title" href="/events/@r.EventId/register">@r.Title</a>
+                    <div class="muted">@Fmt.Date(r.StartAt) · @Fmt.Time(r.StartAt) – @Fmt.Time(r.EndAt) · @r.Venue</div>
+                </div>
+                <div class="reg-row__status">
+                    <span class="chip @StatusCss(r.Status)">@StatusLabel(r)</span>
+                    @if (tab == Tab.Upcoming && r.CanWithdraw)
+                    {
+                        <button class="btn btn--ghost" @onclick="() => Withdraw(r.RegistrationId)">Withdraw</button>
+                    }
+                </div>
+            </li>
+        }
+    </ul>
+    @if (withdrawError is not null)
+    {
+        <p class="field-error" role="alert">@withdrawError</p>
+    }
+}
+
+@code {
+    private enum Tab { Upcoming, Past }
+
+    private Tab tab = Tab.Upcoming;
+    private List<MyRegistration> rows = new();
+    private bool loading = true;
+    private string? error;
+    private string? withdrawError;
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Select(Tab t)
+    {
+        tab = t;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        error = null;
+        var res = await Registrations.GetMineAsync(tab == Tab.Upcoming);
+        if (res.Success) rows = res.Data!.ToList();
+        else error = res.Error?.Message ?? "Could not load your registrations.";
+        loading = false;
+    }
+
+    private async Task Withdraw(long registrationId)
+    {
+        withdrawError = null;
+        var res = await Registrations.WithdrawAsync(registrationId);
+        if (!res.Success)
+        {
+            withdrawError = res.Error!.Message;
+            return;
+        }
+        await Load();
+    }
+
+    private static string StatusLabel(MyRegistration r) => r.Status switch
+    {
+        RegistrationStatus.Confirmed when r.RecognisedHours is decimal h => $"Attended · {h:0.##} hrs",
+        RegistrationStatus.Confirmed => "Confirmed",
+        RegistrationStatus.Withdrawn => "Withdrawn",
+        RegistrationStatus.Removed => "Removed by organiser",
+        RegistrationStatus.Cancelled => "Event cancelled",
+        _ => r.Status.ToString(),
+    };
+
+    private static string StatusCss(RegistrationStatus s) => s switch
+    {
+        RegistrationStatus.Confirmed => "chip--success",
+        _ => "chip--muted",
+    };
+}
