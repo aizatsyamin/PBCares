@@ -1,6 +1,13 @@
-using System.DirectoryServices.Protocols;
+using System.DirectoryServices;
 using System.Net;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using PbCares.Core;
+using LdapAuthType = System.DirectoryServices.Protocols.AuthType;
+using LdapConnection = System.DirectoryServices.Protocols.LdapConnection;
+using LdapDirectoryIdentifier = System.DirectoryServices.Protocols.LdapDirectoryIdentifier;
+using LdapException = System.DirectoryServices.Protocols.LdapException;
+using LdapReferralChasing = System.DirectoryServices.Protocols.ReferralChasingOptions;
 
 namespace PbCares.Portal.Services;
 
@@ -8,15 +15,53 @@ public enum DirectorySignInStatus { Success, InvalidCredentials, Unavailable }
 
 public sealed record DirectorySignInResult(DirectorySignInStatus Status, string? StaffId = null, string? Name = null);
 
-public sealed class ActiveDirectoryAuthenticator(IConfiguration configuration, ILogger<ActiveDirectoryAuthenticator> logger)
+public interface IDirectoryCredentialValidator
+{
+    DirectorySignInStatus Validate(string host, int port, string domain, string username, string password);
+}
+
+public sealed class DirectoryCredentialValidator(ILogger<DirectoryCredentialValidator> logger) : IDirectoryCredentialValidator
+{
+    public DirectorySignInStatus Validate(string host, int port, string domain, string username, string password)
+    {
+        try
+        {
+            using var connection = new LdapConnection(new LdapDirectoryIdentifier(host, port))
+            {
+                AuthType = LdapAuthType.Negotiate,
+                Timeout = TimeSpan.FromSeconds(10)
+            };
+            connection.SessionOptions.ProtocolVersion = 3;
+            connection.SessionOptions.Signing = true;
+            connection.SessionOptions.Sealing = true;
+            connection.SessionOptions.ReferralChasing = LdapReferralChasing.None;
+            connection.Bind(new NetworkCredential(username, password, domain));
+            return DirectorySignInStatus.Success;
+        }
+        catch (LdapException ex) when (ex.ErrorCode == 49)
+        {
+            return DirectorySignInStatus.InvalidCredentials;
+        }
+        catch (LdapException ex)
+        {
+            logger.LogError(ex, "Active Directory credential validation failed.");
+            return DirectorySignInStatus.Unavailable;
+        }
+    }
+}
+
+public sealed class ActiveDirectoryAuthenticator(
+    IConfiguration configuration,
+    IDirectoryCredentialValidator credentials,
+    ILogger<ActiveDirectoryAuthenticator> logger)
 {
     public DirectorySignInResult Authenticate(string username, string password)
     {
         var host = configuration["ActiveDirectory:Host"];
-        var suffix = configuration["ActiveDirectory:UserPrincipalNameSuffix"];
+        var domain = configuration["ActiveDirectory:NetBiosDomain"];
         var searchBase = configuration["ActiveDirectory:SearchBase"];
         var port = configuration.GetValue<int?>("ActiveDirectory:Port");
-        if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(suffix) ||
+        if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(domain) ||
             string.IsNullOrWhiteSpace(searchBase) || port is null or < 1 or > 65535)
         {
             logger.LogError("Active Directory connection settings are incomplete.");
@@ -27,72 +72,97 @@ public sealed class ActiveDirectoryAuthenticator(IConfiguration configuration, I
         if (username.Length is 0 or > 256 || password.Length is 0 or > 1024 ||
             username.Any(char.IsControl) || username.Count(c => c == '@') > 1)
             return new(DirectorySignInStatus.InvalidCredentials);
-        var upn = username.Contains('@') ? username : $"{username}@{suffix}";
-        if (upn.StartsWith('@') || upn.EndsWith('@'))
+        if (username.Contains('\\'))
+        {
+            var parts = username.Split('\\');
+            if (parts.Length != 2 || !string.Equals(parts[0], domain, StringComparison.OrdinalIgnoreCase) || parts[1].Contains('@'))
+                return new(DirectorySignInStatus.InvalidCredentials);
+            username = parts[1];
+        }
+        if (string.IsNullOrWhiteSpace(username) || username.StartsWith('@') || username.EndsWith('@'))
             return new(DirectorySignInStatus.InvalidCredentials);
+        if (!OperatingSystem.IsWindows())
+        {
+            logger.LogError("Active Directory DirectoryEntry authentication requires Windows.");
+            return new(DirectorySignInStatus.Unavailable);
+        }
 
+        return FindStaff(host, port.Value, domain, searchBase, username, password);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private DirectorySignInResult FindStaff(string host, int port, string domain, string searchBase, string username, string password)
+    {
         try
         {
-            using var connection = new LdapConnection(new LdapDirectoryIdentifier(host, port.Value))
+            var isUpn = username.Contains('@');
+            var bindUser = isUpn ? username : $"{domain}\\{username}";
+            using var root = new DirectoryEntry($"LDAP://{host}:{port}/{searchBase}", bindUser, password,
+                AuthenticationTypes.Secure | AuthenticationTypes.Signing | AuthenticationTypes.Sealing);
+            using var search = new DirectorySearcher(root)
             {
-                AuthType = AuthType.Basic,
-                Timeout = TimeSpan.FromSeconds(10)
+                Filter = $"(&(objectCategory=person)(objectClass=user)({(isUpn ? "userPrincipalName" : "sAMAccountName")}={EscapeFilter(username)}))",
+                SearchScope = SearchScope.Subtree,
+                ReferralChasing = ReferralChasingOption.None,
+                SizeLimit = 2,
+                ClientTimeout = TimeSpan.FromSeconds(10),
+                ServerTimeLimit = TimeSpan.FromSeconds(10)
             };
-            connection.SessionOptions.ProtocolVersion = 3;
-            connection.SessionOptions.ReferralChasing = ReferralChasingOptions.None;
-            connection.SessionOptions.StartTransportLayerSecurity(null);
-            connection.Bind(new NetworkCredential(upn, password));
-
-            var search = new SearchRequest(searchBase,
-                $"(&(objectCategory=person)(objectClass=user)(userPrincipalName={EscapeFilter(upn)}))",
-                SearchScope.Subtree, "employeeID", "displayName");
-            search.SizeLimit = 2;
-            var response = (SearchResponse)connection.SendRequest(search);
-            if (response.Entries.Count != 1)
+            search.PropertiesToLoad.AddRange(["sAMAccountName", "employeeID", "displayName", "objectSid"]);
+            using var users = search.FindAll();
+            if (users.Count != 1)
             {
-                logger.LogWarning("Active Directory did not return exactly one matching UPN.");
+                logger.LogWarning("Active Directory did not return exactly one matching account.");
                 return new(DirectorySignInStatus.Unavailable);
             }
 
-            var entry = response.Entries[0];
-            var idValues = entry.Attributes["employeeID"]?.GetValues(typeof(string));
-            if (idValues is not { Length: 1 } || idValues[0] is not string staffId ||
+            var entry = users[0];
+            var accountNames = entry.Properties["sAMAccountName"];
+            var ids = entry.Properties["employeeID"];
+            var sids = entry.Properties["objectSid"];
+            if (accountNames.Count != 1 || accountNames[0] is not string accountName ||
+                string.IsNullOrWhiteSpace(accountName) ||
+                ids.Count != 1 || ids[0] is not string staffId ||
                 string.IsNullOrWhiteSpace(staffId) || staffId.Length > 20 ||
-                staffId != staffId.Trim() || staffId.Any(char.IsControl))
+                staffId != staffId.Trim() || staffId.Any(char.IsControl) ||
+                sids.Count != 1 || sids[0] is not byte[] sid)
             {
-                logger.LogWarning("Active Directory account has no usable employeeID.");
+                logger.LogWarning("Active Directory account has no usable account name, employeeID or SID.");
                 return new(DirectorySignInStatus.Unavailable);
             }
 
-            // Verify that the credentials also authenticate as the exact directory entry returned.
-            connection.Bind(new NetworkCredential(entry.DistinguishedName, password));
-            var duplicateSearch = new SearchRequest(searchBase,
-                $"(&(objectCategory=person)(objectClass=user)(employeeID={EscapeFilter(staffId)}))",
-                SearchScope.Subtree, "distinguishedName");
-            duplicateSearch.SizeLimit = 2;
-            var matches = (SearchResponse)connection.SendRequest(duplicateSearch);
-            if (matches.Entries.Count != 1 ||
-                !string.Equals(matches.Entries[0].DistinguishedName, entry.DistinguishedName, StringComparison.OrdinalIgnoreCase))
+            var credentialStatus = credentials.Validate(host, port, domain, accountName, password);
+            if (credentialStatus != DirectorySignInStatus.Success)
+                return new(credentialStatus);
+
+            using var duplicateSearch = new DirectorySearcher(root)
+            {
+                Filter = $"(&(objectCategory=person)(objectClass=user)(employeeID={EscapeFilter(staffId)}))",
+                SearchScope = SearchScope.Subtree,
+                ReferralChasing = ReferralChasingOption.None,
+                SizeLimit = 2,
+                ClientTimeout = TimeSpan.FromSeconds(10),
+                ServerTimeLimit = TimeSpan.FromSeconds(10)
+            };
+            duplicateSearch.PropertiesToLoad.Add("objectSid");
+            using var matches = duplicateSearch.FindAll();
+            if (matches.Count != 1 || matches[0].Properties["objectSid"].Count != 1 ||
+                matches[0].Properties["objectSid"][0] is not byte[] matchSid || !sid.SequenceEqual(matchSid))
             {
                 logger.LogWarning("Active Directory employeeID is not uniquely visible.");
                 return new(DirectorySignInStatus.Unavailable);
             }
 
-            var nameValues = entry.Attributes["displayName"]?.GetValues(typeof(string));
-            var name = nameValues is { Length: > 0 } && nameValues[0] is string displayName && !string.IsNullOrWhiteSpace(displayName)
-                ? displayName : upn;
+            var names = entry.Properties["displayName"];
+            var name = names.Count > 0 && names[0] is string displayName && !string.IsNullOrWhiteSpace(displayName)
+                ? displayName : username;
             return new(DirectorySignInStatus.Success, staffId, name);
         }
-        catch (LdapException ex) when (ex.ErrorCode == 49)
+        catch (COMException ex) when ((uint)ex.ErrorCode == 0x8007052E)
         {
             return new(DirectorySignInStatus.InvalidCredentials);
         }
-        catch (LdapException ex)
-        {
-            logger.LogError(ex, "Active Directory sign-in failed.");
-            return new(DirectorySignInStatus.Unavailable);
-        }
-        catch (DirectoryOperationException ex)
+        catch (COMException ex)
         {
             logger.LogError(ex, "Active Directory lookup failed.");
             return new(DirectorySignInStatus.Unavailable);

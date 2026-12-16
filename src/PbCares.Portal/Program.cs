@@ -39,6 +39,7 @@ if (!builder.Environment.IsDevelopment())
 
 builder.Services.AddSingleton<IClock, PbCares.Core.SystemClock>();
 builder.Services.AddSingleton<IHrCoreClient, UnavailableHrCoreClient>();
+builder.Services.AddSingleton<IDirectoryCredentialValidator, DirectoryCredentialValidator>();
 builder.Services.AddSingleton<ActiveDirectoryAuthenticator>();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddScoped<SqlEventService>();
