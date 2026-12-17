@@ -34,7 +34,7 @@ else
             <li class="reg-row">
                 <div class="reg-row__main">
                     <a class="reg-row__title" href="/events/@r.EventId/register">@r.Title</a>
-                    <div class="muted">@Fmt.Date(r.StartAt) · @Fmt.Time(r.StartAt) – @Fmt.Time(r.EndAt) · @r.Venue</div>
+                    <div class="muted">@Fmt.Date(r.StartAt) · @Fmt.Time(r.StartAt) – @Fmt.EventEnd(r.StartAt, r.EndAt) · @r.Venue</div>
                 </div>
                 <div class="reg-row__status">
                     <span class="chip @StatusCss(r.Status)">@StatusLabel(r)</span>

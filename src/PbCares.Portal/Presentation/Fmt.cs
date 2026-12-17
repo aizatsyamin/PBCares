@@ -11,6 +11,11 @@ public static class Fmt
 
     public static string DateTime(DateTimeOffset value) => $"{Date(value)}, {Time(value)}";
 
+    public static string EventEnd(DateTimeOffset start, DateTimeOffset end) =>
+        start.ToOffset(Myt).Date == end.ToOffset(Myt).Date
+            ? Time(end)
+            : $"{Date(end)} · {Time(end)}";
+
     public static string EventImage(string? bannerUrl, string category) =>
         bannerUrl ?? CategoryImage(category);
 

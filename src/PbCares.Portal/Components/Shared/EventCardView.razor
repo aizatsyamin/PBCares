@@ -13,7 +13,7 @@
         <span class="chip chip--category">@Card.Category</span>
         <h3 class="event-card__title">@Card.Title</h3>
         <p class="event-card__meta">@Card.State · @Card.FrequencyLabel</p>
-        <p class="event-card__when">@Fmt.Date(Card.StartAt) · @Fmt.Time(Card.StartAt)–@Fmt.Time(Card.EndAt) · @Hours</p>
+        <p class="event-card__when">@Fmt.Date(Card.StartAt) · @Fmt.Time(Card.StartAt)–@Fmt.EventEnd(Card.StartAt, Card.EndAt) · @Hours</p>
         <p class="event-card__meta">@Spots</p>
 
         <div class="event-card__footer">

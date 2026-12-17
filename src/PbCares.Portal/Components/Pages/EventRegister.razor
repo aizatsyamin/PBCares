@@ -133,7 +133,7 @@ else
                     <b>@card.Title</b>
                     <span class="muted">@card.State · @card.FrequencyLabel</span>
                     <dl>
-                        <dt>When</dt><dd>@Fmt.Date(card.StartAt) · @Fmt.Time(card.StartAt) – @Fmt.Time(card.EndAt)</dd>
+                        <dt>When</dt><dd>@Fmt.Date(card.StartAt) · @Fmt.Time(card.StartAt) – @Fmt.EventEnd(card.StartAt, card.EndAt)</dd>
                         <dt>Venue</dt><dd>@card.Venue</dd>
                         <dt>Places</dt><dd>@PlacesText(card)</dd>
                         <dt>Registration closes</dt><dd>@Fmt.DateTime(card.RegistrationCloseAt)</dd>
