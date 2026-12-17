@@ -1,3 +1,5 @@
+using System.DirectoryServices;
+using System.DirectoryServices.Protocols;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using PbCares.Portal.Services;
@@ -50,6 +52,25 @@ public class ActiveDirectoryAuthenticatorTests
         var authenticator = new ActiveDirectoryAuthenticator(configuration, credentials, NullLogger<ActiveDirectoryAuthenticator>.Instance);
         Assert.Equal(DirectorySignInStatus.Unavailable, authenticator.Authenticate("test-user", "test-only-password").Status);
         Assert.False(credentials.Called);
+    }
+
+    [Theory]
+    [InlineData(389, false)]
+    [InlineData(636, true)]
+    [InlineData(1389, false)]
+    public void Directory_connections_use_the_configured_transport(int port, bool useTls)
+    {
+        var flags = ActiveDirectoryTransport.DirectoryEntryFlags(port);
+        Assert.True(flags.HasFlag(AuthenticationTypes.Secure));
+        Assert.Equal(useTls, flags.HasFlag(AuthenticationTypes.SecureSocketsLayer));
+        Assert.Equal(!useTls, flags.HasFlag(AuthenticationTypes.Signing));
+        Assert.Equal(!useTls, flags.HasFlag(AuthenticationTypes.Sealing));
+
+        using var connection = new LdapConnection(new LdapDirectoryIdentifier("localhost", port));
+        ActiveDirectoryTransport.Configure(connection, port);
+        Assert.Equal(useTls, connection.SessionOptions.SecureSocketLayer);
+        Assert.Equal(!useTls, connection.SessionOptions.Signing);
+        Assert.Equal(!useTls, connection.SessionOptions.Sealing);
     }
 
     [Fact]

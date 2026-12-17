@@ -4,19 +4,26 @@ Run the portal with `dotnet run --launch-profile https` and open
 `https://localhost:7247`. Sign in with a PBB AD username, `PBB\username`, or
 full UPN.
 
-The development settings point to `pbb.pbg.my:389`. DirectoryEntry uses
-Windows secure authentication with LDAP signing and sealing; it does not fall
-back to an unprotected simple bind. The AD server and domain policies must
-support signing and sealing. Configure the host, port, NetBIOS domain and search base under `ActiveDirectory`
-in `appsettings.Development.json` or environment variables.
+Configure the host, port, NetBIOS domain and search base under `ActiveDirectory`
+in `appsettings.Development.json` or environment variables. The development
+settings default to `pbb.pbg.my:389`. Port 389 uses Windows secure
+authentication with LDAP signing and sealing; the AD server and domain policies
+must support them. To use LDAPS, set `ActiveDirectory:Port` to `636`. Both the
+directory search and credential check then use TLS. The server must have a valid
+certificate trusted by the portal host and matching the configured hostname.
+Other ports retain the signed and sealed LDAP behavior.
+
+The portal does not automatically switch ports or fall back to an unprotected
+simple bind. Ensure the selected port is reachable and the server supports the
+corresponding security mode.
 
 The signed-in AD account must have a unique, readable `employeeID` of at most
 20 characters, and the authenticated account must be able to search the
 configured base. AD administrators must enforce employeeID uniqueness across
 the directory; the application can check only entries visible to that account.
-Credentials are validated separately with a signed and sealed LDAP Negotiate
-bind for the account found by DirectorySearcher. DirectoryEntry binding alone
-is not used to validate passwords.
+Credentials are validated separately with an LDAP Negotiate bind for the
+account found by DirectorySearcher, using the same transport security as the
+search. DirectoryEntry binding alone is not used to validate passwords.
 
 HR profile integration is not implemented. Signed-in AD users can register for
 events without active eligibility rules. The registration stores their AD staff

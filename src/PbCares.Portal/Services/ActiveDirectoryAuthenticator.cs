@@ -20,6 +20,29 @@ public interface IDirectoryCredentialValidator
     DirectorySignInStatus Validate(string host, int port, string domain, string username, string password);
 }
 
+internal static class ActiveDirectoryTransport
+{
+    private static bool UsesTls(int port) => port == 636;
+
+    internal static AuthenticationTypes DirectoryEntryFlags(int port) =>
+        AuthenticationTypes.Secure | (UsesTls(port)
+            ? AuthenticationTypes.SecureSocketsLayer
+            : AuthenticationTypes.Signing | AuthenticationTypes.Sealing);
+
+    internal static void Configure(LdapConnection connection, int port)
+    {
+        connection.SessionOptions.ProtocolVersion = 3;
+        if (UsesTls(port))
+            connection.SessionOptions.SecureSocketLayer = true;
+        else
+        {
+            connection.SessionOptions.Signing = true;
+            connection.SessionOptions.Sealing = true;
+        }
+        connection.SessionOptions.ReferralChasing = LdapReferralChasing.None;
+    }
+}
+
 public sealed class DirectoryCredentialValidator(ILogger<DirectoryCredentialValidator> logger) : IDirectoryCredentialValidator
 {
     public DirectorySignInStatus Validate(string host, int port, string domain, string username, string password)
@@ -31,10 +54,7 @@ public sealed class DirectoryCredentialValidator(ILogger<DirectoryCredentialVali
                 AuthType = LdapAuthType.Negotiate,
                 Timeout = TimeSpan.FromSeconds(10)
             };
-            connection.SessionOptions.ProtocolVersion = 3;
-            connection.SessionOptions.Signing = true;
-            connection.SessionOptions.Sealing = true;
-            connection.SessionOptions.ReferralChasing = LdapReferralChasing.None;
+            ActiveDirectoryTransport.Configure(connection, port);
             connection.Bind(new NetworkCredential(username, password, domain));
             return DirectorySignInStatus.Success;
         }
@@ -98,7 +118,7 @@ public sealed class ActiveDirectoryAuthenticator(
             var isUpn = username.Contains('@');
             var bindUser = isUpn ? username : $"{domain}\\{username}";
             using var root = new DirectoryEntry($"LDAP://{host}:{port}/{searchBase}", bindUser, password,
-                AuthenticationTypes.Secure | AuthenticationTypes.Signing | AuthenticationTypes.Sealing);
+                ActiveDirectoryTransport.DirectoryEntryFlags(port));
             using var search = new DirectorySearcher(root)
             {
                 Filter = $"(&(objectCategory=person)(objectClass=user)({(isUpn ? "userPrincipalName" : "sAMAccountName")}={EscapeFilter(username)}))",
