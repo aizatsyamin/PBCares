@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="PbCares.Portal.Authentication.Tests" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="6.1.1" />
     <PackageReference Include="System.DirectoryServices" Version="10.0.16" />
     <PackageReference Include="System.DirectoryServices.Protocols" Version="10.0.16" />

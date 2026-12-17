@@ -18,7 +18,15 @@ Credentials are validated separately with a signed and sealed LDAP Negotiate
 bind for the account found by DirectorySearcher. DirectoryEntry binding alone
 is not used to validate passwords.
 
-HR profile integration is not implemented. Sign-in is development-only, and
-registration is blocked because eligibility cannot be verified. The portal
-refuses to start outside Development until the real HR integration is ready.
-Do not put passwords in configuration or source control.
+HR profile integration is not implemented. Signed-in AD users can register for
+events without active eligibility rules. The registration stores their AD staff
+ID and display name; unavailable HR fields are stored as NULL. Restricted
+events remain blocked until eligibility can be verified. No schema change is
+needed for the supplied database. The portal refuses to start outside
+Development until the real HR integration is ready. Do not put passwords in
+configuration or source control.
+
+Published event cards and details display database banners on demand. Missing,
+incomplete or incorrectly encoded banners use the existing category image.
+Supported formats are JPEG, PNG, GIF, WebP, AVIF, BMP, APNG and ICO; unsupported
+formats also use the category image.

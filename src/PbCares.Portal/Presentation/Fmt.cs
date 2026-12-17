@@ -11,6 +11,9 @@ public static class Fmt
 
     public static string DateTime(DateTimeOffset value) => $"{Date(value)}, {Time(value)}";
 
+    public static string EventImage(string? bannerUrl, string category) =>
+        bannerUrl ?? CategoryImage(category);
+
     public static string CategoryImage(string category) => category.ToLowerInvariant() switch
     {
         "health" => "/img/categories/health.svg",

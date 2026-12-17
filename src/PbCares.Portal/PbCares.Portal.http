@@ -1,0 +1,10 @@
+@baseUrl = https://localhost:7247
+
+### Published event banner
+GET {{baseUrl}}/event-banners/3
+
+### Published event with no banner (redirects to its category image)
+GET {{baseUrl}}/event-banners/7
+
+### Unknown event
+GET {{baseUrl}}/event-banners/9223372036854775807

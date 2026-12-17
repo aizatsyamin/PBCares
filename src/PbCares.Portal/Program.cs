@@ -1,9 +1,11 @@
 using PbCares.Core;
 using PbCares.Portal.Components;
 using PbCares.Portal.Services;
+using PbCares.Portal.Presentation;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Http.HttpResults;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 
@@ -45,6 +47,7 @@ builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddScoped<SqlEventService>();
 builder.Services.AddScoped<IEventService>(sp => sp.GetRequiredService<SqlEventService>());
 builder.Services.AddScoped<IRegistrationService>(sp => sp.GetRequiredService<SqlEventService>());
+builder.Services.AddScoped<IEventBannerService>(sp => sp.GetRequiredService<SqlEventService>());
 
 var app = builder.Build();
 
@@ -106,6 +109,17 @@ app.MapGet("/auth/logout", async (HttpContext http) =>
     await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
     return Results.Redirect("/");
 });
+
+app.MapGet("/event-banners/{eventId:long}", async Task<Results<FileContentHttpResult, RedirectHttpResult, NotFound>> (
+    long eventId, IEventBannerService service, HttpContext http, CancellationToken cancellationToken) =>
+{
+    var banner = await service.GetBannerAsync(eventId, cancellationToken);
+    if (banner is null) return TypedResults.NotFound();
+    if (banner.Content is null || banner.MimeType is null)
+        return TypedResults.Redirect(Fmt.CategoryImage(banner.Category));
+    http.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    return TypedResults.File(banner.Content, banner.MimeType);
+}).AllowAnonymous().WithName("GetEventBanner").WithSummary("Get a published event banner");
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()

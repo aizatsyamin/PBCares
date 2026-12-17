@@ -33,7 +33,7 @@ public sealed record EventCard(
     string State, string Venue, string FrequencyLabel, int Capacity, int ConfirmedCount,
     EligibilityBadge Eligibility, string? IneligibleReason, string DisplayState,
     RegistrationStatus? MyStatus, DateTimeOffset RegistrationOpenAt, DateTimeOffset RegistrationCloseAt,
-    string Contact);
+    string Contact, string? BannerUrl = null);
 
 public sealed record EventDetail(
     EventCard Card, string Description, DateTimeOffset WithdrawByAt,

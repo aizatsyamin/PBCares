@@ -64,16 +64,20 @@ else
                 <form class="register-form" @onsubmit="Submit" @onsubmit:preventDefault>
                     <div class="register-form__section">
                         <b>Staff Information</b>
-                        <p>Your details come from HR records and can't be edited here.</p>
+                        <p>Available details come from your sign-in and HR records and can't be edited here.</p>
+                        @if (User.Profile is null)
+                        {
+                            <p>Your HR details are unavailable. You can register for events without eligibility restrictions.</p>
+                        }
                         <hr />
                     </div>
                     <div class="register-form__grid">
-                        <div><div class="register-form__label">Name</div><div class="ro-input">@User.Profile?.Name</div></div>
+                        <div><div class="register-form__label">Name</div><div class="ro-input">@(User.Profile?.Name ?? User.DisplayName ?? "Not available")</div></div>
                         <div><div class="register-form__label">Staff ID No.</div><div class="ro-input">@User.StaffId</div></div>
-                        <div><div class="register-form__label">Division</div><div class="ro-input">@User.Profile?.Division</div></div>
-                        <div><div class="register-form__label">Branch / RM Office</div><div class="ro-input">@User.Profile?.Branch</div></div>
-                        <div><div class="register-form__label">Region</div><div class="ro-input">@User.Profile?.Region</div></div>
-                        <div><div class="register-form__label">State</div><div class="ro-input">@User.Profile?.State</div></div>
+                        <div><div class="register-form__label">Division</div><div class="ro-input">@(User.Profile?.Division ?? "Not available")</div></div>
+                        <div><div class="register-form__label">Branch / RM Office</div><div class="ro-input">@(User.Profile?.Branch ?? "Not available")</div></div>
+                        <div><div class="register-form__label">Region</div><div class="ro-input">@(User.Profile?.Region ?? "Not available")</div></div>
+                        <div><div class="register-form__label">State</div><div class="ro-input">@(User.Profile?.State ?? "Not available")</div></div>
                         <div>
                             <div class="register-form__label">Contact No. <span class="required">*</span></div>
                             <div class="phone">
@@ -123,7 +127,7 @@ else
         <div>
             <h2>Event Summary</h2>
             <div class="summary-card">
-                <img class="summary-card__img" src="@CategoryImage" alt="" />
+                <img class="summary-card__img" src="@EventImage" alt="" />
                 <div class="summary-card__body">
                     <span class="chip chip--category">@card.Category</span>
                     <b>@card.Title</b>
@@ -168,7 +172,7 @@ else
         loading = false;
     }
 
-    private string CategoryImage => Fmt.CategoryImage(detail!.Card.Category);
+    private string EventImage => Fmt.EventImage(detail!.Card.BannerUrl, detail.Card.Category);
 
     private static string DurationText(EventCard card) =>
         $"{(card.EndAt - card.StartAt).TotalHours:0.#} hours";

@@ -5,7 +5,7 @@ using PbCares.Portal.Presentation;
 
 namespace PbCares.Portal.Services;
 
-public sealed class SqlEventService(IConfiguration configuration, ICurrentUser user, IClock clock) : IEventService, IRegistrationService
+public sealed class SqlEventService(IConfiguration configuration, ICurrentUser user, IClock clock, ILogger<SqlEventService> logger) : IEventService, IRegistrationService, IEventBannerService
 {
     private SqlConnection Connection() => new(configuration.GetConnectionString("Events")
         ?? throw new InvalidOperationException("The Events connection string is not configured."));
@@ -72,19 +72,21 @@ public sealed class SqlEventService(IConfiguration configuration, ICurrentUser u
         foreach (var e in raw)
         {
             rules.TryGetValue(e.Id, out var eventRules);
-            var eligibility = Eligibility(eventRules ?? [], user.Profile);
+            var eligibility = Eligibility(eventRules ?? [], user.Profile, user.IsAuthenticated);
             var display = clock.Now > e.End ? "Completed" : clock.Now >= e.Start ? "InProgress" : "Scheduled";
             var card = new EventCard(e.Id, e.Title, e.Category, e.Start, e.End, e.State, e.Venue,
                 e.Frequency == "ONE_OFF" ? "One-off" : "Recurring", e.Capacity, e.Count, eligibility,
                 eventRules is { Count: > 0 } ? string.Join(", ", eventRules.Select(r => r.Value).Distinct()) : null,
-                display, e.Status, e.Open, e.Close, e.Contact);
+                display, e.Status, e.Open, e.Close, e.Contact, $"/event-banners/{e.Id}");
             rows.Add(new(card, e.CategoryId, e.Description, e.Start.AddHours(-e.Cutoff), e.RegistrationId, e.RegisteredAt));
         }
         return rows;
     }
 
-    internal static EligibilityBadge Eligibility(IEnumerable<(string Field, string Value)> rules, StaffProfile? profile)
+    internal static EligibilityBadge Eligibility(IReadOnlyCollection<(string Field, string Value)> rules, StaffProfile? profile, bool isAuthenticated)
     {
+        if (!isAuthenticated) return EligibilityBadge.Unknown;
+        if (rules.Count == 0) return EligibilityBadge.Eligible;
         if (profile is null) return EligibilityBadge.Unknown;
         foreach (var group in rules.GroupBy(r => r.Field))
         {
@@ -106,6 +108,47 @@ public sealed class SqlEventService(IConfiguration configuration, ICurrentUser u
         "WITHDRAWN" => RegistrationStatus.Withdrawn, "REMOVED" => RegistrationStatus.Removed,
         "CANCELLED" => RegistrationStatus.Cancelled, _ => throw new InvalidOperationException($"Unknown registration status: {status}")
     };
+
+    internal static (byte[] Content, string MimeType)? ParseBanner(string? mime, string? base64)
+    {
+        var type = mime?.Trim().ToLowerInvariant();
+        if (type is not ("image/jpeg" or "image/png" or "image/gif" or "image/webp" or
+            "image/avif" or "image/bmp" or "image/apng" or "image/x-icon" or "image/vnd.microsoft.icon") ||
+            string.IsNullOrWhiteSpace(base64))
+            return null;
+
+        try
+        {
+            var bytes = Convert.FromBase64String(base64);
+            return bytes.Length == 0 ? null : (bytes, type);
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
+
+    public async Task<EventBanner?> GetBannerAsync(long eventId, CancellationToken cancellationToken)
+    {
+        await using var connection = Connection();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new SqlCommand("""
+            SELECT c.name, e.banner_mime, e.banner_base64
+            FROM dbo.Cares_EVENT e
+            JOIN dbo.Cares_EVENT_CATEGORY c ON c.category_id = e.category_id
+            WHERE e.status = 'PUBLISHED' AND e.event_id = @eventId
+            """, connection);
+        command.Parameters.Add("@eventId", SqlDbType.BigInt).Value = eventId;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken)) return null;
+        var category = reader.GetString(0);
+        var mime = reader.IsDBNull(1) ? null : reader.GetString(1);
+        var base64 = reader.IsDBNull(2) ? null : reader.GetString(2);
+        var banner = ParseBanner(mime, base64);
+        if (banner is null && (!string.IsNullOrWhiteSpace(mime) || !string.IsNullOrWhiteSpace(base64)))
+            logger.LogWarning("Event {EventId} has an invalid, incomplete, or unsupported banner.", eventId);
+        return new EventBanner(category, banner?.Content, banner?.MimeType);
+    }
 
     public async Task<Result<Paged<EventCard>>> ListPublishedAsync(EventFilter filter, int page, EventSort sort = EventSort.SoonestDate)
     {
@@ -170,7 +213,11 @@ public sealed class SqlEventService(IConfiguration configuration, ICurrentUser u
             };
             return Result<RegistrationResult>.Fail(code, action.Message ?? "Registration is not available.");
         }
-        var profile = user.Profile!;
+        var profile = user.Profile;
+        var name = profile?.Name ?? user.DisplayName;
+        if (new[] { name, profile?.Division, profile?.Branch, profile?.RmOffice, profile?.Region,
+            profile?.Hoe, profile?.Subsidiary, profile?.State }.Any(value => value?.Length > 150))
+            return Result<RegistrationResult>.Fail("VALIDATION_FAILED", "Your staff details exceed the allowed length. Please contact support.");
         var now = clock.Now;
         const string sql = """
             UPDATE dbo.Cares_EVENT SET confirmed_count = confirmed_count + 1 WHERE event_id = @eventId AND confirmed_count < capacity AND status = 'PUBLISHED';
@@ -184,14 +231,14 @@ public sealed class SqlEventService(IConfiguration configuration, ICurrentUser u
         await using var command = new SqlCommand(sql, connection, transaction);
         command.Parameters.AddWithValue("@eventId", eventId);
         command.Parameters.AddWithValue("@staff", user.StaffId);
-        command.Parameters.AddWithValue("@name", profile.Name);
-        command.Parameters.AddWithValue("@division", profile.Division);
-        command.Parameters.AddWithValue("@branch", profile.Branch);
-        command.Parameters.AddWithValue("@office", profile.RmOffice);
-        command.Parameters.AddWithValue("@region", profile.Region);
-        command.Parameters.AddWithValue("@hoe", profile.Hoe);
-        command.Parameters.AddWithValue("@subsidiary", profile.Subsidiary);
-        command.Parameters.AddWithValue("@state", profile.State);
+        command.Parameters.Add("@name", SqlDbType.NVarChar, 150).Value = (object?)name ?? DBNull.Value;
+        command.Parameters.Add("@division", SqlDbType.NVarChar, 150).Value = (object?)profile?.Division ?? DBNull.Value;
+        command.Parameters.Add("@branch", SqlDbType.NVarChar, 150).Value = (object?)profile?.Branch ?? DBNull.Value;
+        command.Parameters.Add("@office", SqlDbType.NVarChar, 150).Value = (object?)profile?.RmOffice ?? DBNull.Value;
+        command.Parameters.Add("@region", SqlDbType.NVarChar, 150).Value = (object?)profile?.Region ?? DBNull.Value;
+        command.Parameters.Add("@hoe", SqlDbType.NVarChar, 150).Value = (object?)profile?.Hoe ?? DBNull.Value;
+        command.Parameters.Add("@subsidiary", SqlDbType.NVarChar, 150).Value = (object?)profile?.Subsidiary ?? DBNull.Value;
+        command.Parameters.Add("@state", SqlDbType.NVarChar, 150).Value = (object?)profile?.State ?? DBNull.Value;
         command.Parameters.AddWithValue("@phone", phone);
         command.Parameters.AddWithValue("@now", now);
         var registrationId = (long)(await command.ExecuteScalarAsync())!;
