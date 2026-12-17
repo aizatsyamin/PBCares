@@ -33,6 +33,12 @@ needed for the supplied database. The portal refuses to start outside
 Development until the real HR integration is ready. Do not put passwords in
 configuration or source control.
 
+## Local font
+
+Place the variable-weight Montserrat font at
+`wwwroot/fonts/Montserrat-VariableFont_wght.ttf` and rebuild the portal. Until
+the file is present, the portal uses a system font.
+
 Published event cards and details display database banners on demand. Missing,
 incomplete or incorrectly encoded banners use the existing category image.
 Supported formats are JPEG, PNG, GIF, WebP, AVIF, BMP, APNG and ICO; unsupported

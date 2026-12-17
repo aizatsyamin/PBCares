@@ -1,4 +1,12 @@
 /* PB Cares Staff Portal. Design tokens from FSD §6.1.1. */
+@font-face {
+    font-family: Montserrat;
+    src: url("fonts/Montserrat-VariableFont_wght.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+}
+
 :root {
     --brand-primary: #E00000;
     --brand-primary-active: #C20000;
