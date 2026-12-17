@@ -4,6 +4,7 @@
 @inject IRegistrationService Registrations
 @inject IClock Clock
 @inject ICurrentUser User
+@inject IJSRuntime JS
 
 <PageTitle>Register · PB Cares</PageTitle>
 
@@ -30,18 +31,22 @@ else
             @if (action.State == ActionState.Confirmed || confirmed)
             {
                 <div class="state-card" role="status">
-                    @if (canWithdraw)
-                    {
-                        <b>You're registered ✓</b>
-                        <span class="muted">Registered on @Fmt.Date(detail.RegisteredAt ?? Clock.Now)</span>
-                        <span>Withdraw by @Fmt.DateTime(detail.WithdrawByAt).</span>
-                        <button class="btn btn--danger btn--sm" @onclick="Withdraw">Withdraw</button>
-                    }
-                    else
+                    @if (confirmed || !canWithdraw)
                     {
                         <div class="note note--ok"><b>You're confirmed for @card.Title</b></div>
                         <span class="muted">View your registration details under My registrations.</span>
                         <a class="btn btn--ghost btn--sm" href="/my-registrations">Go to My registrations</a>
+                    }
+                    else
+                    {
+                        <b>You're registered ✓</b>
+                        <span class="muted">Registered on @Fmt.Date(detail.RegisteredAt ?? Clock.Now)</span>
+                        <span>Withdraw by @Fmt.DateTime(detail.WithdrawByAt).</span>
+                    }
+                    <span>Show your QR code in the PB Experience App, or ask the organiser to check you in.</span>
+                    @if (canWithdraw)
+                    {
+                        <button class="btn btn--danger btn--sm" @onclick="Withdraw">Withdraw</button>
                     }
                     @if (withdrawError is not null)
                     {
@@ -166,6 +171,7 @@ else
     protected override async Task OnParametersSetAsync()
     {
         loading = true;
+        confirmed = false;
         var res = await Events.GetForStaffAsync(EventId);
         detail = res.Success ? res.Data : null;
         registrationId = detail?.MyRegistrationId;
@@ -216,8 +222,9 @@ else
     private async Task Withdraw()
     {
         withdrawError = null;
-        if (registrationId is null) return;
-        var res = await Registrations.WithdrawAsync(registrationId.Value);
+        if (registrationId is not long id || detail is null) return;
+        if (!await JS.InvokeAsync<bool>("confirm", Fmt.WithdrawConfirmation(detail.Card.Title))) return;
+        var res = await Registrations.WithdrawAsync(id);
         if (res.Success)
         {
             confirmed = false;

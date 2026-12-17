@@ -16,6 +16,9 @@ public static class Fmt
             ? Time(end)
             : $"{Date(end)} · {Time(end)}";
 
+    public static string WithdrawConfirmation(string eventTitle) =>
+        $"Withdraw from {eventTitle}? Your place will be released.";
+
     public static string EventImage(string? bannerUrl, string category) =>
         bannerUrl ?? CategoryImage(category);
 

@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @inject IRegistrationService Registrations
 @inject IClock Clock
+@inject IJSRuntime JS
 
 <PageTitle>My registrations · PB Cares</PageTitle>
 
@@ -40,7 +41,7 @@ else
                     <span class="chip @StatusCss(r.Status)">@StatusLabel(r)</span>
                     @if (tab == Tab.Upcoming && r.CanWithdraw)
                     {
-                        <button class="btn btn--ghost" @onclick="() => Withdraw(r.RegistrationId)">Withdraw</button>
+                        <button class="btn btn--ghost" @onclick="() => Withdraw(r)">Withdraw</button>
                     }
                 </div>
             </li>
@@ -79,10 +80,11 @@ else
         loading = false;
     }
 
-    private async Task Withdraw(long registrationId)
+    private async Task Withdraw(MyRegistration registration)
     {
         withdrawError = null;
-        var res = await Registrations.WithdrawAsync(registrationId);
+        if (!await JS.InvokeAsync<bool>("confirm", Fmt.WithdrawConfirmation(registration.Title))) return;
+        var res = await Registrations.WithdrawAsync(registration.RegistrationId);
         if (!res.Success)
         {
             withdrawError = res.Error!.Message;

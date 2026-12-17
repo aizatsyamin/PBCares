@@ -56,11 +56,12 @@ public static class MalaysianMobile
 {
     private static readonly Regex Pattern = new(@"^0?1[0-9]{8,9}$", RegexOptions.CultureInvariant);
 
-    /// <summary>Strips non-digits, validates, and returns +60 format (for example 012-345 6789 becomes +60123456789).</summary>
+    /// <summary>Validates and returns +60 format (for example 012-345 6789 becomes +60123456789).</summary>
     public static bool TryNormalise(string? input, out string e164)
     {
-        var digits = new string((input ?? string.Empty).Where(char.IsDigit).ToArray());
-        if (!Pattern.IsMatch(digits))
+        var digits = new string((input ?? string.Empty).Where(char.IsAsciiDigit).ToArray());
+        if (input is null || input.Any(c => !char.IsAsciiDigit(c) && c is not (' ' or '-')) ||
+            !Pattern.IsMatch(digits))
         {
             e164 = string.Empty;
             return false;
